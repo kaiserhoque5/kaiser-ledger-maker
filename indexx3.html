@@ -1,0 +1,527 @@
+ <!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Kaiser LEDGER Maker</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=DM+Serif+Display&display=swap" rel="stylesheet">
+    
+    <style>
+        /* BASE & THEME */
+        body { font-family: 'Inter', sans-serif; background: #eef2f5; padding: 20px; color: #1e293b; }
+        .container { max-width: 1000px; margin: 0 auto; }
+        
+        /* CONTROL PANEL */
+        .controls { background: white; padding: 20px; border-radius: 12px; box-shadow: 0 6px 20px rgba(0,0,0,0.1); margin-bottom: 20px; border: 1px solid #e2e8f0; }
+        .input-row, .col-toggle-row { display: flex; gap: 15px; margin-bottom: 15px; flex-wrap: wrap; align-items: center; }
+        textarea { width: 100%; height: 80px; padding: 12px; border: 1px solid #cbd5e1; border-radius: 8px; font-family: monospace; resize: none; }
+        input[type="number"], input[type="file"] { padding: 8px 10px; border: 1px solid #cbd5e1; border-radius: 6px; }
+        
+        button { padding: 10px 15px; background: #2563eb; color: white; border: none; font-weight: 600; cursor: pointer; border-radius: 6px; transition: 0.2s; }
+        button:hover { background: #1d4ed8; }
+        .btn-pdf { background: #dc2626; }
+        .btn-add-row { background: #059669; }
+        .file-upload { display: flex; flex-direction: column; font-size: 12px; color: #64748b; }
+        .checkbox-group { display: flex; align-items: center; gap: 5px; font-size: 13px; color: #334155; }
+        .checkbox-group input { margin-right: 5px; height: 16px; width: 16px; }
+
+        /* INVOICE PAPER DESIGN */
+        #invoice-paper { 
+            background: white; 
+            padding: 20px; 
+            min-height: 1100px;
+            box-shadow: 0 10px 40px rgba(0,0,0,0.15); 
+            display: none; 
+            position: relative;
+        }
+
+        /* Header & Company Info */
+        .inv-header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 30px; }
+        .company-info-block { width: 50%; }
+        .company-info-block h2 { font-family: 'DM Serif Display', serif; font-size: 28px; margin: 0 0 5px 0; color: #1e293b; }
+        .company-info-block div, .client-info div { font-size: 13px; line-height: 1.5; color: #334155; }
+        .inv-title { text-align: right; }
+        .inv-title h1 { font-family: 'DM Serif Display', serif; font-size: 36px; margin: 0 0 5px 0; color: #0f172a; }
+
+        /* Client Info */
+        .client-info { border-top: 1px solid #e2e8f0; padding-top: 20px; margin-bottom: 30px; }
+        .info-label { font-size: 11px; text-transform: uppercase; color: #94a3b8; font-weight: 700; margin-bottom: 8px; }
+        .editable-area { padding: 5px; border-radius: 4px; transition: 0.2s; }
+        .editable-area:hover { background: #f8fafc; cursor: text; }
+
+        /* Table Design */
+        table { width: 100%; border-collapse: collapse; font-size: 12px; margin-top: 20px; }
+        th { background: #1e293b; color: white; text-align: right; padding: 12px 6px; font-weight: 600; font-size: 10px; text-transform: uppercase; }
+        th:last-child { border-top-right-radius: 6px; }
+        th:first-child { border-top-left-radius: 6px; }
+        td { border-bottom: 1px solid #e5e7eb; padding: 10px 6px; text-align: right; color: #334155; }
+        td:hover { background-color: #fcfcfd; }
+        
+        th:nth-child(1), td:nth-child(1) { text-align: center; }
+        td.buyer-col { text-align: left; }
+        td.date-col { text-align: left; }
+        
+        /* PDF PAGE BREAK FIX */
+        .data-row {
+            page-break-inside: avoid !important; 
+            break-inside: avoid-page !important; 
+        }
+        .total-row, .grand-total-row, #rowBalanceBD, .amount-words-box, .footer-grid {
+            page-break-inside: avoid !important;
+            break-inside: avoid-page !important;
+        }
+
+        /* Row Buttons */
+        .delete-btn { background: none; border: none; color: #dc2626; font-weight: bold; cursor: pointer; padding: 0 5px; font-size: 14px; }
+        .add-row-container { text-align: center; padding: 15px 0; }
+        
+        /* Totals */
+        .total-row td { font-weight: 700; background: #f8fafc; color: #334155; border-top: 2px solid #e2e8f0; }
+        .grand-total-row td { background: #1e293b; color: white; font-size: 14px; font-weight: 700; padding: 15px 8px; }
+
+        /* Footer */
+        .amount-words-box { margin-top: 20px; padding: 15px; background: #f8fafc; border-left: 4px solid #2563eb; border-radius: 4px; font-size: 13px; font-weight: 600; color: #334155; }
+        .terms-box { width: 45%; font-size: 11px; color: #64748b; line-height: 1.6; }
+        .signature-box { text-align: center; width: 250px; }
+        .footer-branding { text-align: center; font-size: 10px; color: #94a3b8; border-top: 1px solid #e2e8f0; padding-top: 10px; margin-top: 40px; }
+        
+        /* Toggle Styling */
+        #notesTermsContainer { display: block; } 
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <div class="controls">
+        <h3 style="margin-top:0; text-align: center;">Kaiser LEDGER Maker </h3>
+        <textarea id="inputData" placeholder="Paste website data here..."></textarea>
+        
+        <div class="input-row">
+            <div style="flex-grow:1; max-width: 250px;">
+                <label style="display:block; font-size:12px;">Balance B/D (Previous Due)</label>
+                <input type="number" id="balanceInput" placeholder="0.00" oninput="recalculateTotals()" style="width:100%">
+            </div>
+            <div class="file-upload">
+                <label>Logo</label>
+                <input type="file" onchange="previewImage(this, 'logoPreview')">
+            </div>
+            <div class="file-upload">
+                <label>Official Seal/Stamp</label>
+                <input type="file" onchange="previewImage(this, 'sealPreview')">
+            </div>
+            <div class="file-upload">
+                <label>Signature</label>
+                <input type="file" onchange="previewImage(this, 'signPreview')">
+            </div>
+        </div>
+
+        <div class="col-toggle-row">
+            <div style="font-weight: bold; margin-right: 10px;">Toggle Columns:</div>
+            <label class="checkbox-group"><input type="checkbox" id="toggleRcv" checked onchange="toggleColumns()"> Received</label>
+            <label class="checkbox-group"><input type="checkbox" id="toggleVDS" checked onchange="toggleColumns()"> VDS</label>
+            <label class="checkbox-group"><input type="checkbox" id="toggleAIT" checked onchange="toggleColumns()"> AIT</label>
+            <label class="checkbox-group"><input type="checkbox" id="toggleDisc" checked onchange="toggleColumns()"> Discount</label>
+        </div>
+        
+        <div class="col-toggle-row">
+            <div style="font-weight: bold; margin-right: 10px; color:#2563eb;">Toggle Footer Sections:</div>
+            <label class="checkbox-group"><input type="checkbox" id="toggleNotes" checked onchange="toggleFooterSections()"> Payment Notes</label>
+            <label class="checkbox-group"><input type="checkbox" id="toggleTerms" checked onchange="toggleFooterSections()"> Terms & Conditions</label>
+        </div>
+
+        <div class="input-row">
+            <button onclick="processData()">🔄 Generate Invoice</button>
+            <button class="btn-pdf" onclick="downloadPDF()">⬇ Download PDF</button>
+        </div>
+    </div>
+
+    <div id="invoice-paper">
+
+        <div class="inv-header">
+            <div class="company-info-block">
+                <img id="logoPreview" src="" class="company-logo" style="display:none;">
+                <div contenteditable="true" class="editable-area company-details">
+                    <h2>Your Company Name</h2>
+                    <div>Address: 123 Commercial Area, Dhaka</div>
+                    <div>Phone: +8801XXXXXXXX | Email: info@company.com</div>
+                    <div>BIN/VAT Reg: 123456789</div>
+                </div>
+                <img id="sealPreview" src="" style="height: 50px; margin-top: 10px; display: none;">
+            </div>
+            
+            <div class="inv-title">
+                <h1>INVOICE</h1>
+                <div contenteditable="true">Invoice #: INV-<span id="invNumber">001</span></div>
+                <div>Date: <span id="currentDate"></span></div>
+            </div>
+        </div>
+
+        <div class="client-info">
+            <div class="info-label">Bill To:</div>
+            <div id="billToContent" class="editable-area client-details" contenteditable="true">
+                Client Name<br>Client Address
+            </div>
+        </div>
+
+        <table id="invTable">
+            <thead>
+                <tr>
+                    <th width="3%">#</th>
+                    <th width="20%">Buyer / Description</th>
+                    <th width="8%" class="date-col">Date</th>
+                    <th class="inv-col">Inv Amt</th>
+                    <th class="rcv-col" id="colRcv">Received</th>
+                    <th class="vds-col" id="colVDS">VDS</th>
+                    <th class="ait-col" id="colAIT">AIT</th>
+                    <th class="disc-col" id="colDisc">Discount</th>
+                    <th class="due-col">Due</th>
+                    <th width="3%" class="control-col" data-html2canvas-ignore="true"></th> 
+                </tr>
+            </thead>
+            <tbody oninput="recalculateTotals()"> 
+            </tbody>
+        </table>
+
+        <div class="add-row-container" data-html2canvas-ignore="true">
+            <button class="btn-add-row" onclick="addRow()">+ Add New Line</button>
+        </div>
+
+        <div class="amount-words-box">
+            <span class="amount-words-label">Amount In Words (Taka):</span>
+            <span id="wordsOutput">Zero Taka Only</span>
+        </div>
+
+        <div class="footer-grid">
+            
+            <div class="terms-box" id="notesTermsContainer">
+                <div id="paymentNotesBlock">
+                    <h4>Payment Instructions & Notes:</h4>
+                    <div contenteditable="true" class="editable-area notes-area">
+                        <p style="font-weight: 500; margin:0;">Bank Details:</p>
+                        <p style="margin: 0; padding-left: 10px;">Bank: ABC Bank Ltd. | A/C: 1234567890</p>
+                        <p style="margin: 0; padding-left: 10px;">Mobile Banking: 017XXXXXXXX (Bkash/Nagad)</p>
+                    </div>
+                </div>
+                
+                <div id="termsBlock" style="margin-top: 15px;">
+                    <h4>Terms & Conditions:</h4>
+                    <div contenteditable="true" class="editable-area terms-area">
+                        Goods once sold cannot be returned. Payment due within 7 days.
+                    </div>
+                </div>
+            </div>
+
+            <div class="signature-box">
+                <img id="signPreview" src="" class="signature-img" style="display:none;">
+                <div class="sign-line">Authorized Signature</div>
+            </div>
+        </div>
+
+        <div class="footer-branding">
+            Generated by <span contenteditable="true">**Your Company Name**</span> Invoice System
+        </div>
+    </div>
+</div>
+
+<script>
+    document.getElementById('currentDate').innerText = new Date().toLocaleDateString('en-GB');
+
+    // --- UTILITY FUNCTIONS ---
+    const parseNum = (str) => parseFloat(String(str)?.replace(/,/g, '').trim()) || 0;
+    const formatMoney = (num) => num.toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+
+    function previewImage(input, targetId) {
+        if (input.files && input.files[0]) {
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                document.getElementById(targetId).src = e.target.result;
+                document.getElementById(targetId).style.display = 'block';
+            }
+            reader.readAsDataURL(input.files[0]);
+        }
+    }
+
+    // Function to add a new empty row
+    function addRow() {
+        const tbody = document.querySelector('#invTable tbody');
+        const newRow = document.createElement('tr');
+        newRow.classList.add('data-row');
+        
+        const rowCount = tbody.querySelectorAll('.data-row').length + 1;
+
+        newRow.innerHTML = `
+            <td contenteditable="true" class="sl-col">${rowCount}</td>
+            <td contenteditable="true" class="buyer-col">New Item/Client</td>
+            <td contenteditable="true" class="date-col">${document.getElementById('currentDate').innerText}</td>
+            <td contenteditable="true" class="inv-col">0.00</td>
+            <td contenteditable="true" class="rcv-col">0.00</td>
+            <td contenteditable="true" class="vds-col">0.00</td>
+            <td contenteditable="true" class="ait-col">0.00</td>
+            <td contenteditable="true" class="disc-col">0.00</td>
+            <td contenteditable="true" class="due-col">0.00</td>
+            <td class="control-col" data-html2canvas-ignore="true"><button class="delete-btn" onclick="deleteRow(this)">X</button></td>
+        `;
+        const totalRow = document.getElementById('rowCurrentTotal');
+        if (totalRow) {
+             tbody.insertBefore(newRow, totalRow);
+        } else {
+             tbody.appendChild(newRow); 
+        }
+        recalculateTotals(); 
+        toggleColumns(); 
+    }
+
+    // Function to delete a row
+    function deleteRow(btn) {
+        const row = btn.parentNode.parentNode;
+        row.parentNode.removeChild(row);
+        recalculateTotals(); 
+    }
+    
+    // --- FEATURE: FOOTER SECTION TOGGLE LOGIC ---
+    function toggleFooterSections() {
+        const notesBlock = document.getElementById('paymentNotesBlock');
+        const termsBlock = document.getElementById('termsBlock');
+        const notesToggle = document.getElementById('toggleNotes').checked;
+        const termsToggle = document.getElementById('toggleTerms').checked;
+        const notesTermsContainer = document.getElementById('notesTermsContainer');
+
+        notesBlock.style.display = notesToggle ? 'block' : 'none';
+        // Adjust margin-top if only terms are visible
+        termsBlock.style.marginTop = (notesToggle && termsToggle) ? '15px' : '0';
+        termsBlock.style.display = termsToggle ? 'block' : 'none';
+        
+        // Hide the main container if both sub-sections are hidden
+        if (!notesToggle && !termsToggle) {
+             notesTermsContainer.style.display = 'none';
+        } else {
+             notesTermsContainer.style.display = 'block';
+        }
+    }
+
+
+    // --- COLUMN VISIBILITY LOGIC ---
+    function toggleColumns() {
+        const columns = [
+            { id: 'toggleRcv', className: 'rcv-col' },
+            { id: 'toggleVDS', className: 'vds-col' },
+            { id: 'toggleAIT', className: 'ait-col' },
+            { id: 'toggleDisc', className: 'disc-col' }
+        ];
+
+        let hiddenCount = 0;
+        
+        columns.forEach(col => {
+            const isChecked = document.getElementById(col.id).checked;
+            const elements = document.querySelectorAll(`.${col.className}`);
+            const th = document.getElementById(`col${col.className.slice(0, 3).toUpperCase()}`);
+            
+            elements.forEach(el => el.style.display = isChecked ? 'table-cell' : 'none');
+            if(th) th.style.display = isChecked ? 'table-cell' : 'none';
+            
+            if (!isChecked) hiddenCount++;
+        });
+
+        // Colspan for label part: fixed 3 columns (#, Buyer, Date)
+        const totalRows = document.querySelectorAll('.total-row td:first-child, .grand-total-row td:first-child, #rowBalanceBD td:first-child');
+        totalRows.forEach(td => td.colSpan = 3); // Fixed for #, Buyer, Date
+
+        // Adjust middle colspan for Balance B/D row
+        const middleColsForBalance = 5 - hiddenCount;
+        const balanceBDMiddle = document.querySelector('#rowBalanceBD td:nth-child(2)');
+        if (balanceBDMiddle) balanceBDMiddle.colSpan = middleColsForBalance; 
+    }
+
+
+    // --- MAIN PROCESS AND RECALCULATION ---
+    function processData() {
+        const rawText = document.getElementById('inputData').value;
+        if (!rawText.trim()) { alert("Please paste data first!"); return; }
+
+        const lines = rawText.split('\n');
+        let billToHTML = "";
+        let tableLines = [];
+        let isTableStart = false;
+
+        for (let line of lines) {
+            if (line.includes("Sl No.") || line.includes("Sl No")) isTableStart = true;
+            if (isTableStart) {
+                if (line.trim() !== "") tableLines.push(line);
+            } else {
+                if (line.trim() !== "" && !line.includes("BILL TO")) billToHTML += `<div>${line}</div>`;
+            }
+        }
+
+        document.getElementById('billToContent').innerHTML = billToHTML || "Client Name<br>Client Address";
+        const tbody = document.querySelector('#invTable tbody');
+        tbody.innerHTML = ""; 
+
+        // Generate Rows
+        for (let i = 1; i < tableLines.length; i++) {
+            let cols = tableLines[i].split('\t');
+            if (cols.length < 2) cols = tableLines[i].split(/ {2,}/);
+            if (cols[0].includes("Total Amount")) continue; 
+
+            let row = `<tr class="data-row">
+                <td contenteditable="true" class="sl-col">${cols[0]}</td>
+                <td contenteditable="true" class="buyer-col">${cols[1]?.split('|')[0] || ''}</td>
+                <td contenteditable="true" class="date-col">${cols[2]?.split(' ').slice(0,3).join(' ') || ''}</td>
+                <td contenteditable="true" class="inv-col">${formatMoney(parseNum(cols[4]))}</td>
+                <td contenteditable="true" class="rcv-col">${formatMoney(parseNum(cols[5]))}</td>
+                <td contenteditable="true" class="vds-col">${formatMoney(parseNum(cols[6]))}</td>
+                <td contenteditable="true" class="ait-col">${formatMoney(parseNum(cols[7]))}</td>
+                <td contenteditable="true" class="disc-col">${formatMoney(parseNum(cols[8]))}</td>
+                <td contenteditable="true" class="due-col">${formatMoney(parseNum(cols[9]))}</td>
+                <td class="control-col" data-html2canvas-ignore="true"><button class="delete-btn" onclick="deleteRow(this)">X</button></td>
+            </tr>`;
+            tbody.innerHTML += row;
+        }
+
+        // Add Totals Skeleton
+        tbody.innerHTML += `
+            <tr class="total-row" id="rowCurrentTotal">
+                <td colspan="3" style="text-align:center">CURRENT TOTAL</td>
+                <td id="tInv">0.00</td>
+                <td class="rcv-col" id="tRcv">0.00</td>
+                <td class="vds-col" id="tVDS">0.00</td>
+                <td class="ait-col" id="tAIT">0.00</td>
+                <td class="disc-col" id="tDisc">0.00</td>
+                <td id="tDue">0.00</td>
+                <td class="control-col" data-html2canvas-ignore="true"></td> 
+            </tr>
+            <tr id="rowBalanceBD" style="background:#fffbeb; color:#92400e; font-weight:bold; display:none;">
+                <td colspan="3" style="text-align:center">Balance B/D</td>
+                <td colspan="5" id="bdMiddleCol"></td>
+                <td id="valBalanceBD">0.00</td>
+                <td class="control-col" data-html2canvas-ignore="true"></td>
+            </tr>
+            <tr class="grand-total-row" id="rowGrandTotal">
+                <td colspan="3" style="text-align:center">GRAND TOTAL DUE (Balance C/D)</td>
+                <td id="gInv">0.00</td>
+                <td class="rcv-col" id="gRcv">0.00</td>
+                <td class="vds-col" id="gVDS">0.00</td>
+                <td class="ait-col" id="gAIT">0.00</td>
+                <td class="disc-col" id="gDisc">0.00</td>
+                <td id="gDue">0.00</td>
+                <td class="control-col" data-html2canvas-ignore="true"></td>
+            </tr>
+        `;
+
+        document.getElementById('invoice-paper').style.display = 'block';
+        toggleColumns(); 
+        toggleFooterSections(); 
+        recalculateTotals(); 
+    }
+
+    function recalculateTotals() {
+        const rows = document.querySelectorAll('.data-row');
+        let sum = { inv:0, rcv:0, vds:0, ait:0, disc:0, due:0 };
+
+        rows.forEach(row => {
+            const cells = row.querySelectorAll('td'); 
+            
+            if (cells.length >= 9) { 
+                sum.inv += parseNum(cells[3].innerText);
+                sum.rcv += parseNum(cells[4].innerText);
+                sum.vds += parseNum(cells[5].innerText);
+                sum.ait += parseNum(cells[6].innerText);
+                sum.disc += parseNum(cells[7].innerText);
+                sum.due += parseNum(cells[8].innerText);
+            }
+        });
+
+        // 1. Update Current Total Row
+        document.getElementById('tInv').innerText = formatMoney(sum.inv);
+        document.getElementById('tRcv').innerText = formatMoney(sum.rcv);
+        document.getElementById('tVDS').innerText = formatMoney(sum.vds);
+        document.getElementById('tAIT').innerText = formatMoney(sum.ait);
+        document.getElementById('tDisc').innerText = formatMoney(sum.disc);
+        document.getElementById('tDue').innerText = formatMoney(sum.due);
+
+        // 2. Handle Balance B/D
+        const balanceBD = parseNum(document.getElementById('balanceInput').value);
+        const bdRow = document.getElementById('rowBalanceBD');
+        
+        if (balanceBD != 0) { 
+            bdRow.style.display = 'table-row';
+            document.getElementById('valBalanceBD').innerText = formatMoney(balanceBD);
+        } else {
+            bdRow.style.display = 'none';
+        }
+
+        // 3. Update Grand Total
+        document.getElementById('gInv').innerText = formatMoney(sum.inv);
+        document.getElementById('gRcv').innerText = formatMoney(sum.rcv);
+        document.getElementById('gVDS').innerText = formatMoney(sum.vds);
+        document.getElementById('gAIT').innerText = formatMoney(sum.ait);
+        document.getElementById('gDisc').innerText = formatMoney(sum.disc);
+        
+        const finalDue = sum.due + balanceBD;
+        document.getElementById('gDue').innerText = formatMoney(finalDue);
+
+        // 4. Update Words 
+        const words = numToWords(Math.round(finalDue)); 
+        document.getElementById('wordsOutput').innerText = words + " Taka Only";
+    }
+
+    // --- NUMBER TO WORDS (Optimized for Taka/Lakh/Crore) ---
+    function numToWords(n) {
+        if (n < 0) return "Negative";
+        if (n === 0) return "Zero";
+        
+        const a = ['','One','Two','Three','Four','Five','Six','Seven','Eight','Nine','Ten','Eleven','Twelve','Thirteen','Fourteen','Fifteen','Sixteen','Seventeen','Eighteen','Nineteen'];
+        const b = ['', '', 'Twenty','Thirty','Forty','Fifty','Sixty','Seventy','Eighty','Ninety'];
+
+        function convert(num) {
+            let s = ('000000000' + num).substr(-9);
+            const crore = parseInt(s.substr(0, 2));
+            const lakh = parseInt(s.substr(2, 2));
+            const thousand = parseInt(s.substr(4, 2));
+            const hundred = parseInt(s.substr(6, 1));
+            const remainder = parseInt(s.substr(7, 2));
+
+            let res = '';
+            if (crore != 0) res += a[crore] + ' Crore ';
+            if (lakh != 0) res += a[lakh] + ' Lakh ';
+            if (thousand != 0) res += a[thousand] + ' Thousand ';
+            if (hundred != 0) res += a[hundred] + ' Hundred ';
+            if (remainder != 0) {
+                res += 'and ';
+                if (remainder < 20) res += a[remainder];
+                else res += b[Math.floor(remainder / 10)] + ' ' + a[remainder % 10];
+            }
+            return res.trim();
+        }
+        return convert(n);
+    }
+    
+    // --- PDF DOWNLOAD ---
+    function downloadPDF() {
+        // 1. Get Client Name
+        let clientName = document.getElementById('billToContent').innerText.split('\n')[0].trim();
+        // Fallback name if content is empty or default
+        if (clientName === "Client Name") clientName = "Generic Client"; 
+        
+        // 2. Create the desired filename
+        const filename = `${clientName} Ledger.pdf`;
+
+        const element = document.getElementById('invoice-paper');
+        const opt = {
+            margin: 0.2, 
+            /* ✅ CHANGE: Use dynamic filename */
+            filename: filename, 
+            image: { type: 'jpeg', quality: 0.98 },
+            html2canvas: { scale: 2, useCORS: true },
+            jsPDF: { unit: 'in', format: 'a4', orientation: 'portrait' } 
+        };
+        html2pdf().set(opt).from(element).save();
+    }
+    
+    document.addEventListener('DOMContentLoaded', () => {
+        toggleFooterSections();
+    });
+</script>
+
+</body>
+</html>
